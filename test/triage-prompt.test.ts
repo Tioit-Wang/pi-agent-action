@@ -12,6 +12,7 @@ const config: TriageConfig = {
   labels: {
     type: {
       required: true,
+      replace: false,
       options: [
         { name: "bug", description: "Something is broken" },
         { name: "enhancement", description: "New capability" },
@@ -19,6 +20,7 @@ const config: TriageConfig = {
     },
     priority: {
       required: true,
+      replace: false,
       options: [
         { name: "P1", description: "Drop everything" },
         { name: "P2", description: "Next release" },
@@ -26,6 +28,7 @@ const config: TriageConfig = {
     },
     state: {
       required: false,
+      replace: false,
       options: [{ name: "needs-repro", description: "Cannot reproduce yet" }],
     },
   },
@@ -212,8 +215,16 @@ describe("buildTriageJsonSchema", () => {
     const other: TriageConfig = {
       ...config,
       labels: {
-        type: { required: true, options: [{ name: "bug", description: "Defect" }] },
-        priority: { required: true, options: [{ name: "high", description: "Urgent" }] },
+        type: {
+          required: true,
+          replace: false,
+          options: [{ name: "bug", description: "Defect" }],
+        },
+        priority: {
+          required: true,
+          replace: false,
+          options: [{ name: "high", description: "Urgent" }],
+        },
       },
     };
     const schema = buildTriageJsonSchema(other);

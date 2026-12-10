@@ -16,6 +16,14 @@ export type TriageLabelOption = {
 
 export type TriageLabelGroup = {
   required: boolean;
+  /**
+   * When true, a run also removes the labels of this group that its own
+   * decision does not choose. That is how an issue whose opener used a template
+   * that pre-applies one label ends up with the model's answer instead of the
+   * answer stacked on top of it. Off by default: removal is destructive, and
+   * which group may lose labels is a repository's own call.
+   */
+  replace: boolean;
   options: TriageLabelOption[];
 };
 
@@ -121,7 +129,11 @@ function parseGroup(
     problems.push({ field: `${field}.options`, message: "needs at least one label" });
   }
 
-  return { required: asBoolean(record.required, defaultRequired), options };
+  return {
+    required: asBoolean(record.required, defaultRequired),
+    replace: asBoolean(record.replace, false),
+    options,
+  };
 }
 
 /**

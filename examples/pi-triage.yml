@@ -7,11 +7,20 @@
 #   - `labels.type.options` must contain `bug`
 #   - `duplicate.label` must name an existing label (defaults to `duplicate`)
 # Every label listed here must already exist on the repository.
+#
+# A group marked `replace: true` may also remove labels: a run then deletes the
+# labels of that group the model did not choose. Every other group is additive.
 
 labels:
   # Exactly one is applied.
   type:
     required: true
+    # Triage only adds labels unless a group opts in here: with `replace: true`
+    # the decision is authoritative and an existing label of this group that the
+    # model does not choose is removed. Turn it on for `type` when an issue form
+    # pre-applies a label, so a feature request filed through the bug form does
+    # not end up with both `bug` and `enhancement`.
+    # replace: true
     options:
       - { name: bug, description: Something is broken, failing or crashing }
       - { name: enhancement, description: A new feature or an improvement }

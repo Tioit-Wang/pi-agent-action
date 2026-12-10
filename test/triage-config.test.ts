@@ -13,11 +13,17 @@ function loadExample(): unknown {
   return Bun.YAML.parse(readFileSync(join(root, "examples/pi-triage.yml"), "utf8"));
 }
 
+type MutableGroup = {
+  required?: boolean;
+  replace?: boolean;
+  options: Array<{ name: string; description: string }>;
+};
+
 type Mutable = {
   labels: {
-    type: { options: Array<{ name: string; description: string }> };
-    priority: { options: Array<{ name: string; description: string }> };
-    state?: { options: Array<{ name: string; description: string }> };
+    type: MutableGroup;
+    priority: MutableGroup;
+    state?: MutableGroup;
   };
   duplicate: {
     label?: string;
@@ -38,6 +44,30 @@ describe("validateTriageConfig", () => {
     expect(problems).toEqual([]);
     expect(config?.duplicate.label).toBe("duplicate");
     expect(config?.duplicate.confidence).toBe(0.8);
+  });
+  test("leaves every group additive unless the file opts in", () => {
+    const { config } = validateTriageConfig(loadExample());
+
+    expect(config?.labels.type.replace).toBe(false);
+    expect(config?.labels.priority.replace).toBe(false);
+    expect(config?.labels.state?.replace).toBe(false);
+  });
+
+  test("reads the replace flag per group", () => {
+    const raw = example();
+    raw.labels.type.replace = true;
+    raw.labels.state = {
+      required: false,
+      replace: true,
+      options: [{ name: "needs-info", description: "Missing steps" }],
+    };
+
+    const { config, problems } = validateTriageConfig(raw);
+
+    expect(problems).toEqual([]);
+    expect(config?.labels.type.replace).toBe(true);
+    expect(config?.labels.priority.replace).toBe(false);
+    expect(config?.labels.state?.replace).toBe(true);
   });
 
   test("requires a bug type label", () => {
