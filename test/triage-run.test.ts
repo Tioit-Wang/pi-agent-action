@@ -7,6 +7,11 @@ import type { IssueCandidate } from "../src/triage/search";
 
 const root = join(import.meta.dir, "..");
 const CONFIG = readFileSync(join(root, "examples/pi-triage.yml"), "utf8");
+/** The shipped example with the type group made authoritative. */
+const REPLACE_CONFIG = CONFIG.replace(
+  "  type:\n    required: true",
+  "  type:\n    required: true\n    replace: true",
+);
 
 type Call = { method: string; args: Record<string, unknown> };
 
@@ -20,6 +25,7 @@ function fakeOctokit(options: {
   comments?: string[];
   originalLocked?: boolean;
   searchFails?: boolean;
+  removeFails?: boolean;
 }) {
   const calls: Call[] = [];
   const labels = options.labels ?? [
@@ -68,6 +74,13 @@ function fakeOctokit(options: {
         }),
         addLabels: async (args: Record<string, unknown>) => {
           calls.push({ method: "addLabels", args });
+          return { data: [] };
+        },
+        removeLabel: async (args: Record<string, unknown>) => {
+          calls.push({ method: "removeLabel", args });
+          if (options.removeFails === true) {
+            throw new Error("422 Validation Failed");
+          }
           return { data: [] };
         },
         createComment: async (args: Record<string, unknown>) => {
@@ -270,5 +283,56 @@ describe("runTriage", () => {
     const comments = calls.filter((call) => call.method === "createComment");
     expect(comments).toHaveLength(1);
     expect(comments[0]?.args["issue_number"]).toBe(7);
+  });
+
+  test("replaces a type label the opener already had when the group opts in", async () => {
+    const { octokit, calls } = fakeOctokit({ issueLabels: ["bug"] });
+
+    const result = await runTriage(
+      input(octokit, async () => answer({ labels: ["enhancement"] }), {
+        configText: REPLACE_CONFIG,
+      }),
+    );
+
+    expect(calls.map((call) => call.method)).toEqual([
+      "removeLabel",
+      "addLabels",
+    ]);
+    expect(calls[0]?.args["name"]).toBe("bug");
+    expect(calls[1]?.args["labels"]).toEqual(["enhancement", "P2"]);
+    expect(result.labelsRemoved).toEqual(["bug"]);
+    expect(result.labelsApplied).toEqual(["enhancement", "P2"]);
+  });
+
+  test("keeps an existing type label when the group stays additive", async () => {
+    const { octokit, calls } = fakeOctokit({ issueLabels: ["enhancement"] });
+
+    const result = await runTriage(
+      input(octokit, async () => answer({ labels: ["bug"] })),
+    );
+
+    expect(calls.map((call) => call.method)).toEqual(["addLabels"]);
+    expect(result.labelsRemoved).toEqual([]);
+    expect(result.labelsApplied).toEqual(["bug", "P2"]);
+  });
+
+  test("still applies its labels when a removal fails", async () => {
+    const { octokit, calls } = fakeOctokit({
+      issueLabels: ["bug"],
+      removeFails: true,
+    });
+
+    const result = await runTriage(
+      input(octokit, async () => answer({ labels: ["enhancement"] }), {
+        configText: REPLACE_CONFIG,
+      }),
+    );
+
+    expect(calls.map((call) => call.method)).toEqual([
+      "removeLabel",
+      "addLabels",
+    ]);
+    expect(result.labelsRemoved).toEqual([]);
+    expect(result.labelsApplied).toEqual(["enhancement", "P2"]);
   });
 });

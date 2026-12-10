@@ -25,6 +25,7 @@ import {
   parseDecision,
   raisedAgainMarker,
   resolveLabels,
+  resolveRemovals,
   type TriageDecision,
 } from "./decide";
 import {
@@ -53,6 +54,8 @@ export type TriageRunInput = {
 export type TriageRunResult = {
   /** Labels written to the new issue. */
   labelsApplied: string[];
+  /** Labels taken off the new issue because a group opted into `replace`. */
+  labelsRemoved: string[];
   /** Issue the new one duplicates, when the run decided so. */
   duplicateOf?: number;
   /** True when the candidate search failed and duplicate detection was skipped. */
@@ -207,6 +210,13 @@ export async function runTriage(input: TriageRunInput): Promise<TriageRunResult>
     (label) => typeof label === "object" && label.name === config.duplicate.label,
   );
 
+  // Labels an issue form, a human, or an earlier run already set. A group that
+  // opts into `replace` reconciles them with the decision below.
+  const existingLabels = (issue.data.labels ?? [])
+    .map((label) => (typeof label === "string" ? label : (label.name ?? "")))
+    .map((name) => name.trim())
+    .filter((name) => name.length > 0);
+
   // 4. Candidates.
   const candidates = await safeCandidates(
     input,
@@ -260,6 +270,29 @@ export async function runTriage(input: TriageRunInput): Promise<TriageRunResult>
     duplicate: wantsDuplicate,
     unmetState: null,
   });
+
+  // A group that opted into `replace` makes the decision authoritative: a label
+  // an issue form pre-applied loses to the model's answer. Removal runs before
+  // the add so the issue never shows two type labels, and a removal that fails
+  // is reported instead of fatal — the labels this run adds are the useful half.
+  const removals = resolveRemovals(config, labels, existingLabels);
+  const removed: string[] = [];
+  for (const name of removals) {
+    try {
+      await input.octokit.rest.issues.removeLabel({
+        owner: input.owner,
+        repo: input.repo,
+        issue_number: input.issueNumber,
+        name,
+      });
+      removed.push(name);
+    } catch (error) {
+      core.warning(`Could not remove label "${name}": ${String(error)}`);
+    }
+  }
+  if (removed.length > 0) {
+    core.info(`Removed labels: ${removed.join(", ")}`);
+  }
 
   if (labels.length > 0) {
     await input.octokit.rest.issues.addLabels({
@@ -321,12 +354,14 @@ export async function runTriage(input: TriageRunInput): Promise<TriageRunResult>
 
   const result: TriageRunResult = {
     labelsApplied: labels,
+    labelsRemoved: removed,
     ...(duplicateOf ? { duplicateOf } : {}),
     ...(candidates === undefined ? { degraded: "search" as const } : {}),
     ...(alreadyLabelled && decision.duplicateOf ? { skipped: true } : {}),
   };
 
   core.setOutput("labels_applied", labels.join(","));
+  core.setOutput("labels_removed", removed.join(","));
   core.setOutput("duplicate_of", duplicateOf ? String(duplicateOf) : "");
   core.setOutput("structured_output", JSON.stringify(decision));
   core.setOutput("conclusion", "success");

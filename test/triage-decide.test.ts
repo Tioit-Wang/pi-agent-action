@@ -9,6 +9,7 @@ import {
   raisedAgainMarker,
   renderComment,
   resolveLabels,
+  resolveRemovals,
   type TriageDecision,
 } from "../src/triage/decide";
 
@@ -21,6 +22,7 @@ function makeConfig(patch?: (config: TriageConfig) => void): TriageConfig {
     labels: {
       type: {
         required: true,
+        replace: false,
         options: [
           { name: "bug", description: "Something is broken" },
           { name: "enhancement", description: "A new feature" },
@@ -29,6 +31,7 @@ function makeConfig(patch?: (config: TriageConfig) => void): TriageConfig {
       },
       priority: {
         required: true,
+        replace: false,
         options: [
           { name: "P0", description: "Unusable" },
           { name: "P1", description: "Core feature broken" },
@@ -37,6 +40,7 @@ function makeConfig(patch?: (config: TriageConfig) => void): TriageConfig {
       },
       state: {
         required: false,
+        replace: false,
         options: [{ name: "needs-info", description: "Missing steps" }],
       },
     },
@@ -255,6 +259,79 @@ describe("resolveLabels", () => {
         duplicate: true,
       }),
     ).toEqual(["bug", "P2", "duplicate"]);
+  });
+});
+describe("resolveRemovals", () => {
+  test("removes nothing when no group opted into replace", () => {
+    expect(
+      resolveRemovals(makeConfig(), ["bug", "P2"], ["enhancement", "P1"]),
+    ).toEqual([]);
+  });
+
+  test("removes an existing type label the decision did not choose", () => {
+    const config = makeConfig((patch) => {
+      patch.labels.type.replace = true;
+    });
+
+    expect(resolveRemovals(config, ["enhancement", "P2"], ["bug"])).toEqual([
+      "bug",
+    ]);
+  });
+
+  test("keeps a label the decision applies, and labels of other groups", () => {
+    const config = makeConfig((patch) => {
+      patch.labels.type.replace = true;
+    });
+
+    expect(resolveRemovals(config, ["bug", "P2"], ["bug", "P1"])).toEqual([]);
+  });
+
+  test("reconciles the priority group when it opts in", () => {
+    const config = makeConfig((patch) => {
+      patch.labels.priority.replace = true;
+    });
+
+    expect(resolveRemovals(config, ["bug", "P2"], ["bug", "P1"])).toEqual([
+      "P1",
+    ]);
+    expect(resolveRemovals(config, ["bug", "P2"], ["bug", "P2"])).toEqual([]);
+  });
+
+  test("clears every stale type label in the order the issue carries", () => {
+    const config = makeConfig((patch) => {
+      patch.labels.type.replace = true;
+    });
+
+    expect(
+      resolveRemovals(config, ["enhancement", "P2"], ["question", "bug"]),
+    ).toEqual(["question", "bug"]);
+  });
+
+  test("matches names ignoring case and reports the label as it is written", () => {
+    const config = makeConfig((patch) => {
+      patch.labels.type.replace = true;
+    });
+
+    expect(resolveRemovals(config, ["enhancement", "P2"], ["BUG", "bug"])).toEqual(
+      ["BUG"],
+    );
+  });
+
+  test("removes a state label only when that group opted in", () => {
+    const config = makeConfig((patch) => {
+      patch.labels.state = {
+        required: false,
+        replace: true,
+        options: [{ name: "needs-info", description: "Missing steps" }],
+      };
+    });
+
+    expect(resolveRemovals(config, ["bug", "P2"], ["needs-info"])).toEqual([
+      "needs-info",
+    ]);
+    expect(
+      resolveRemovals(config, ["bug", "P2", "needs-info"], ["needs-info"]),
+    ).toEqual([]);
   });
 });
 

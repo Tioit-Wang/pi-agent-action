@@ -289,7 +289,7 @@ async function run() {
         core.warning("Duplicate detection was skipped for this run.");
       }
       core.info(
-        `Triage done: labels=${triageResult.labelsApplied.join(",") || "(none)"} duplicate_of=${triageResult.duplicateOf ?? "(none)"}`,
+        `Triage done: labels=${triageResult.labelsApplied.join(",") || "(none)"} removed=${triageResult.labelsRemoved.join(",") || "(none)"} duplicate_of=${triageResult.duplicateOf ?? "(none)"}`,
       );
       return;
     }

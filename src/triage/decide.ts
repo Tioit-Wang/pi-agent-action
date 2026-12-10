@@ -6,7 +6,11 @@
  * and a caller that receives `problems` can retry or fail with a reason.
  */
 
-import { FORBIDDEN_LABELS, type TriageConfig } from "./config";
+import {
+  FORBIDDEN_LABELS,
+  type TriageConfig,
+  type TriageLabelGroup,
+} from "./config";
 import { redactSecrets } from "../github/utils/sanitizer";
 
 export type TriageDecision = {
@@ -254,6 +258,49 @@ export function resolveLabels(
 
   return resolved;
 }
+/**
+ * Existing labels a run must remove before it adds its own, in the order they
+ * appear on the issue.
+ *
+ * Only a group that opts into `replace` can lose labels, and only its own: a
+ * label the decision keeps is never removed, and a label from another group is
+ * left to that group's setting. The trigger label is never touched. Comparison
+ * ignores case because GitHub label names do, while the returned entry keeps the
+ * spelling the issue carries, so removal names the label the API just reported.
+ */
+export function resolveRemovals(
+  config: TriageConfig,
+  appliedLabels: string[],
+  existingLabels: string[],
+): string[] {
+  const groups = [
+    config.labels.type,
+    config.labels.priority,
+    config.labels.state,
+  ].filter((group): group is TriageLabelGroup => group?.replace === true);
+  if (groups.length === 0 || existingLabels.length === 0) return [];
+
+  const applied = new Set(appliedLabels.map((label) => label.toLowerCase()));
+  const replaceable = new Set<string>();
+  for (const group of groups) {
+    for (const option of group.options) {
+      replaceable.add(option.name.toLowerCase());
+    }
+  }
+
+  const seen = new Set<string>();
+  const removals: string[] = [];
+  for (const existing of existingLabels) {
+    const name = existing.trim();
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    if (!replaceable.has(key) || applied.has(key) || isForbidden(name)) continue;
+    seen.add(key);
+    removals.push(name);
+  }
+  return removals;
+}
+
 
 /** Substitutes `{{key}}` placeholders. Unknown placeholders stay as written. */
 export function renderComment(
