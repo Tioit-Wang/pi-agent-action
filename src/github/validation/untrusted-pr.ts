@@ -187,6 +187,48 @@ function isDenied(rule: string): boolean {
   });
 }
 
+// The workflow token opens PRs as github-actions[bot]. A name alone cannot
+// establish provenance. Verify the corresponding successful issue-comment
+// attempt in this repository and the human who authorized it.
+async function verifiedMentionRun(
+  octokit: Octokit,
+  context: ParsedGitHubContext,
+  ref: string,
+) {
+  const path = process.env.TRUSTED_MENTION_WORKFLOW;
+  const match = /^pi\/issue-[1-9]\d*-([1-9]\d*)-([1-9]\d*)$/.exec(ref);
+  if (!path || !match || !context.repository.default_branch) return false;
+  const { owner, repo } = context.repository;
+  try {
+    const { data: run } = await octokit.actions.getWorkflowRunAttempt({
+      owner,
+      repo,
+      run_id: Number(match[1]),
+      attempt_number: Number(match[2]),
+    });
+    if (
+      run.path !== path ||
+      run.event !== "issue_comment" ||
+      run.conclusion !== "success" ||
+      run.head_branch !== context.repository.default_branch ||
+      run.head_repository?.full_name !== context.repository.full_name ||
+      run.actor?.type !== "User"
+    )
+      return false;
+    const { data } = await octokit.repos.getCollaboratorPermissionLevel({
+      owner,
+      repo,
+      username: run.actor.login,
+    });
+    return data.permission === "write" || data.permission === "admin";
+  } catch {
+    core.warning(
+      "Could not verify the originating Pi workflow. Keeping the PR read-only.",
+    );
+    return false;
+  }
+}
+
 /**
  * Returns the tools to deny when the session works on a pull request from an
  * author without write access, or an empty list when no restriction applies.
@@ -218,6 +260,15 @@ export async function getUntrustedPrDisallowedTools(
     ) {
       return UNTRUSTED_PR_DISALLOWED_TOOLS;
     }
+    if (
+      pr.user?.id === 41898282 &&
+      pr.user.login === "github-actions[bot]" &&
+      getPrAuthor(context) === pr.user.login &&
+      !context.actor.endsWith("[bot]") &&
+      !context.inputs.allowedNonWriteUsers &&
+      (await verifiedMentionRun(octokit, context, pr.head.ref))
+    )
+      return [];
   }
   if (await isPrAuthorTrusted(octokit, context)) {
     return [];

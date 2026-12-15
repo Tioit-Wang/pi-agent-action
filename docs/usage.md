@@ -66,7 +66,20 @@ behaviour most:
 | Built-in prices | DeepSeek `flash` (`deepseek-v4.1-flash`, `deepseek-flash`) and `v4-pro` are priced automatically, at peak and off-peak rates, with cached input at the cache-hit rate. |
 | `price_input_per_million` / `price_output_per_million` | USD per million tokens, used to estimate cost when the provider reports none. |
 
+For follow-up comments on PRs created by the workflow token, set
+`trusted_mention_workflow: .github/workflows/pi.yml` to the actual workflow
+path and grant `actions: read`. Use the branch template
+`pi/{{entityType}}-{{entityNumber}}-${{ github.run_id }}-${{ github.run_attempt }}`.
+This opt-in checks the originating successful issue-comment run and its human
+actor's current write permission. Fork and default branches remain read-only.
+
 ## Outputs
+
+Both actions expose `usage` as JSON. It includes `input`, `output`, `cacheRead`,
+`cacheWrite`, `totalTokens`, reported `cost` and the count of assistant messages
+with missing usage (`missing`). The total already includes caches. When the
+provider omits the total, Pi sums the four disjoint counts. An empty output or
+a positive missing count means accounting is incomplete. Triage includes retries.
 
 ```yaml
 - id: pi

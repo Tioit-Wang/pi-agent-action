@@ -52,6 +52,9 @@ export type PiEventSummary = {
     cost: number;
     /** Input tokens served from the provider's prompt cache. */
     cacheRead: number;
+    cacheWrite: number;
+    /** Count messages missing usage so partial totals stay identifiable. */
+    missing: number;
   };
 };
 
@@ -106,7 +109,15 @@ export function createEventCollector() {
     settled: false,
     aborted: false,
     errors: [],
-    usage: { input: 0, output: 0, totalTokens: 0, cost: 0, cacheRead: 0 },
+    usage: {
+      input: 0,
+      output: 0,
+      totalTokens: 0,
+      cost: 0,
+      cacheRead: 0,
+      cacheWrite: 0,
+      missing: 0,
+    },
   };
   let malformed = 0;
 
@@ -143,13 +154,26 @@ export function createEventCollector() {
           if (message.stopReason === "aborted") summary.aborted = true;
         }
         const usage = message.usage;
-        if (usage) {
-          summary.usage.input += usage.input ?? 0;
-          summary.usage.output += usage.output ?? 0;
-          summary.usage.totalTokens += usage.totalTokens ?? 0;
-          summary.usage.cacheRead += usage.cacheRead ?? 0;
-          summary.usage.cost += usageCost(usage);
+        if (!usage) {
+          summary.usage.missing++;
+          return;
         }
+        const count = (value?: number) =>
+          typeof value === "number" && Number.isSafeInteger(value) && value >= 0
+            ? value
+            : 0;
+        const input = count(usage.input);
+        const output = count(usage.output);
+        const read = count(usage.cacheRead);
+        const write = count(usage.cacheWrite);
+        const total = count(usage.totalTokens) || input + output + read + write;
+        if (!total) summary.usage.missing++;
+        summary.usage.input += input;
+        summary.usage.output += output;
+        summary.usage.totalTokens += total;
+        summary.usage.cacheRead += read;
+        summary.usage.cacheWrite += write;
+        summary.usage.cost += usageCost(usage);
         return;
       }
       case "turn_end": {

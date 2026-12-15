@@ -27,6 +27,10 @@ inputs:
     description: "Template for branch naming. Variables: {{prefix}}, {{entityType}}, {{entityNumber}}, {{timestamp}}, {{sha}}, {{label}}, {{description}}"
     required: false
     default: ""
+  trusted_mention_workflow:
+    description: "Optional workflow path for follow-up edits to verified github-actions[bot] issue branches. Requires actions: read."
+    required: false
+    default: ""
   create_pull_request:
     description: "Open a pull request for changes pushed to a new mention branch. Open PRs keep their existing branch."
     required: false
@@ -213,6 +217,9 @@ inputs:
     default: "true"
 
 outputs:
+  usage:
+    description: "JSON token counts across assistant messages, including cache reads/writes and missing usage flags"
+    value: ${{ steps.run.outputs.usage }}
   conclusion:
     description: "Execution status of the Pi agent ('success' or 'failure')"
     value: ${{ steps.run.outputs.conclusion }}
@@ -283,6 +290,7 @@ runs:
         ASSIGNEE_TRIGGER: ${{ inputs.assignee_trigger }}
         LABEL_TRIGGER: ${{ inputs.label_trigger }}
         BASE_BRANCH: ${{ inputs.base_branch }}
+        TRUSTED_MENTION_WORKFLOW: ${{ inputs.trusted_mention_workflow }}
         BRANCH_PREFIX: ${{ inputs.branch_prefix }}
         BRANCH_NAME_TEMPLATE: ${{ inputs.branch_name_template }}
         CREATE_PULL_REQUEST: ${{ inputs.create_pull_request }}

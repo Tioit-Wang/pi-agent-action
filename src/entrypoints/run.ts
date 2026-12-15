@@ -167,6 +167,7 @@ async function run() {
   // Bun has read this by now, and it's only for the action's own scripts
   delete process.env.BUN_RUNTIME_TRANSPILER_CACHE_PATH;
 
+  const usage: NonNullable<PiRunResult["usage"]>[] = [];
   let githubToken: string | undefined;
   let commentId: number | undefined;
   let claudeBranch: string | undefined;
@@ -280,6 +281,7 @@ async function run() {
             piExecutable,
             jsonSchema: JSON.stringify(schema),
           });
+          if (answer.usage) usage.push(answer.usage);
           if (answer.conclusion !== "success" || !answer.structuredOutput) {
             throw new Error(answer.error ?? "Triage model returned no answer");
           }
@@ -542,6 +544,7 @@ async function run() {
       core.setOutput("skipped_due_to_workflow_validation_mismatch", "false");
     }
 
+    if (piResult.usage) usage.push(piResult.usage);
     agentAnswer = piResult.finalText;
     claudeSuccess = piResult.conclusion === "success";
     executionFile = piResult.executionFile;
@@ -653,6 +656,19 @@ async function run() {
     for (const [signal, handler] of signalHandlers)
       process.off(signal, handler);
     clearSessionState();
+    if (usage.length) {
+      const total = usage.reduce((sum, turn) => ({
+        input: sum.input + turn.input,
+        output: sum.output + turn.output,
+        cacheRead: sum.cacheRead + turn.cacheRead,
+        cacheWrite: sum.cacheWrite + turn.cacheWrite,
+        totalTokens: sum.totalTokens + turn.totalTokens,
+        missing: sum.missing + turn.missing,
+        cost: sum.cost + turn.cost,
+      }));
+      core.setOutput("usage", JSON.stringify(total));
+      core.info(`Token usage: ${JSON.stringify(total)}`);
+    }
 
     // Update tracking comment
     if (

@@ -182,3 +182,48 @@ test("a closed PR cannot redirect an edit to a fresh branch", async () => {
     (await getUntrustedPrDisallowedTools(github, pr)).length,
   ).toBeGreaterThan(0);
 });
+
+test("only a verified Pi workflow can authorize follow-up on a bot-owned PR", async () => {
+  const original = process.env.TRUSTED_MENTION_WORKFLOW;
+  const path = ".github/workflows/pi.yml";
+  process.env.TRUSTED_MENTION_WORKFLOW = path;
+  try {
+    const user = { id: 41898282, login: "github-actions[bot]" };
+    const pr = {
+      ...structuredClone(mockPullRequestCommentContext),
+      inputs: context.inputs,
+    };
+    if (!("issue" in pr.payload))
+      throw new Error("Expected a PR issue comment");
+    Object.assign(pr.payload.issue.user, user);
+    const head = {
+      ref: "pi/issue-123-456-1",
+      repo: { full_name: pr.repository.full_name },
+    };
+    const run = {
+      path,
+      event: "issue_comment",
+      conclusion: "success",
+      head_branch: "main",
+      head_repository: head.repo,
+      actor: { type: "User", login: "maintainer" },
+    };
+    for (const [origin, permission, writable] of [
+      [run, "write", true],
+      [{ ...run, path: ".github/workflows/other.yml" }, "write", false],
+      [run, "read", false],
+      [{ ...run, conclusion: "failure" }, "write", false],
+      [404, "write", false],
+    ] as const) {
+      const { github } = fixture({ head, user, state: "open" }, origin, {
+        permission,
+      });
+      expect(
+        (await getUntrustedPrDisallowedTools(github, pr)).length === 0,
+      ).toBe(writable);
+    }
+  } finally {
+    if (original === undefined) delete process.env.TRUSTED_MENTION_WORKFLOW;
+    else process.env.TRUSTED_MENTION_WORKFLOW = original;
+  }
+});

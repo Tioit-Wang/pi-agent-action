@@ -76,6 +76,7 @@ async function run() {
     });
 
     // Set outputs for the standalone base-action
+    if (result.usage) core.setOutput("usage", JSON.stringify(result.usage));
     core.setOutput("conclusion", result.conclusion);
     if (result.executionFile) {
       core.setOutput("execution_file", result.executionFile);

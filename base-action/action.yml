@@ -78,6 +78,9 @@ inputs:
     default: "false"
 
 outputs:
+  usage:
+    description: "JSON token counts across assistant messages, including cache reads/writes and missing usage flags"
+    value: ${{ steps.run_pi.outputs.usage }}
   conclusion:
     description: "Execution status of the Pi agent ('success' or 'failure')"
     value: ${{ steps.run_pi.outputs.conclusion }}

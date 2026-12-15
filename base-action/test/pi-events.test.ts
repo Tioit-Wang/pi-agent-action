@@ -51,6 +51,33 @@ describe("createEventCollector", () => {
       totalTokens: 25,
       cost: 0.003,
       cacheRead: 0,
+      cacheWrite: 0,
+      missing: 0,
+    });
+  });
+
+  test("counts both cache directions once and marks unreported turns", () => {
+    const collector = createEventCollector();
+    for (const usage of [
+      { input: 5, output: 3, cacheRead: 10, cacheWrite: 2, totalTokens: 20 },
+      { input: 5, output: 3, cacheRead: 10, cacheWrite: 2 },
+      undefined,
+    ]) {
+      collector.pushLine(
+        JSON.stringify({
+          type: "message_end",
+          message: { role: "assistant", usage },
+        }),
+      );
+    }
+    expect(collector.summary().usage).toEqual({
+      input: 10,
+      output: 6,
+      cacheRead: 20,
+      cacheWrite: 4,
+      totalTokens: 40,
+      cost: 0,
+      missing: 1,
     });
   });
 
