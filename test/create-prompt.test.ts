@@ -870,11 +870,7 @@ describe("generatePrompt", () => {
     // Should not have git command instructions
     expect(prompt).not.toContain("Use git commands via the Bash tool");
 
-    // Bash is off unless the user passes --allowedTools through claude_args.
-    // allowed_tools was removed in v1.0 and must not appear as live guidance.
-    expect(prompt).toContain(
-      "Run arbitrary Bash commands (unless explicitly allowed via claude_args with --allowedTools)",
-    );
+    expect(prompt).toContain("Never run arbitrary Bash commands unless explicitly allowed by the workflow.");
     expect(prompt).not.toContain("allowed_tools configuration");
   });
 
@@ -895,9 +891,7 @@ describe("generatePrompt", () => {
     const prompt = await generatePrompt(envVars, mockGitHubData, false, "tag");
 
     expect(prompt).not.toContain("allowed_tools");
-    expect(prompt).not.toContain(
-      "Run arbitrary Bash commands (unless explicitly allowed",
-    );
+    expect(prompt).not.toContain("Never run arbitrary Bash commands");
   });
 
   describe("simplified prompt (USE_SIMPLE_PROMPT)", () => {

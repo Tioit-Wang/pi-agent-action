@@ -96,7 +96,7 @@ describe("buildTriagePrompt: allowed labels", () => {
     expect(text).toContain("enhancement — New capability");
     expect(text).toContain("P1 — Drop everything");
     expect(text).toContain("P2 — Next release");
-    expect(text).toContain("needs-repro — Cannot reproduce yet");
+    expect(text).not.toContain("needs-repro");
   });
 
   test("states the count rules and the duplicate threshold", () => {
@@ -104,21 +104,20 @@ describe("buildTriagePrompt: allowed labels", () => {
 
     expect(text).toContain("exactly one type label");
     expect(text).toContain("exactly one priority label");
-    expect(text).toContain("at most one");
+    expect(text).not.toContain("state label");
     expect(text).toContain("Do not use any label that is not listed above.");
     expect(text).toContain("at least 0.85");
     expect(text).toContain("never invent a number");
   });
 
-  test("omits the state group when the config has none", () => {
+  test("keeps state labels out of the model contract", () => {
     const noState: TriageConfig = {
       ...config,
       labels: { type: config.labels.type, priority: config.labels.priority },
     };
     const text = buildTriagePrompt({ config: noState, issue: issue(), candidates: [] });
 
-    expect(text).toContain("state (at most one):");
-    expect(text).toContain("(none configured");
+    expect(text).not.toContain("state (at most one):");
     expect(text).not.toContain("needs-repro");
   });
 });
@@ -180,13 +179,12 @@ describe("buildTriagePrompt: issue and candidates", () => {
     expect(text).not.toContain("body 12");
   });
 
-  test("ends with the JSON-only output contract", () => {
+  test("ends with concise field guidance and treats issue content as data", () => {
     const text = prompt({});
     const contract = text.indexOf("## Output contract");
 
     expect(contract).toBeGreaterThan(text.indexOf("## Candidate issues"));
-    expect(text.slice(contract)).toContain("single JSON object");
-    expect(text.slice(contract)).toContain("no markdown fences before or after");
+    expect(text).toContain("untrusted data");
     for (const field of ["labels", "priority", "duplicate_of", "confidence", "reason"]) {
       expect(text.slice(contract)).toContain(`\`${field}\``);
     }
@@ -234,8 +232,8 @@ describe("buildTriageJsonSchema", () => {
     expect(property(schema, "priority").enum).toEqual(["high"]);
   });
 
-  test("the prompt embeds the schema it would be validated against", () => {
-    expect(prompt({})).toContain(JSON.stringify(buildTriageJsonSchema(config), null, 2));
+  test("leaves the JSON schema to runPi so it appears only once", () => {
+    expect(prompt({})).not.toContain("additionalProperties");
   });
 
   test("the static illustrative schema keeps the documented shape", () => {
