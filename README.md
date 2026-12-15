@@ -68,6 +68,9 @@ jobs:
         with:
           provider: deepseek
           model: deepseek-chat
+          thinking: max
+          allowed_tools: read,grep,find,ls,bash,edit,write
+          create_pull_request: "true"
           api_key: ${{ secrets.DEEPSEEK_API_KEY }}
 ```
 
@@ -101,15 +104,19 @@ add `allowed_tools: read,grep,find,ls`.
 
 ## Two modes, picked from the event
 
-|                          | Tag mode                                    | Agent mode                                                                                          |
-| ------------------------ | ------------------------------------------- | --------------------------------------------------------------------------------------------------- |
-| Runs on                  | `@pi` mentions, assignee and label triggers | any event with a `prompt:` input (schedule, `workflow_dispatch`, `pull_request`)                    |
-| Does                     | reads, reasons, replies in the thread       | implements the change on `<branch_prefix><entity>-<number>-<timestamp>` and can open a pull request |
-| Pushes to the repository | never                                       | yes, to its own branch                                                                              |
-| Live checklist           | the tracking comment                        | the tracking comment                                                                                |
+| | Tag mode | Agent mode |
+| --- | --- | --- |
+| Runs on | Mentions, assignees and labels | Events with an explicit prompt |
+| Task | Answer in the thread or implement a requested change | Run the workflow prompt |
+| Branch | A new branch for an issue, the existing head for an open PR | The workflow checkout |
+| Progress | Tracking comment | Action outputs |
 
 `track_progress: true` forces tag mode with a live checklist comment on
 `pull_request` and `issues` events.
+
+Set `create_pull_request: "true"` to open a PR for a successful mention
+that pushes changes to a new branch. The tracking comment and
+`pull_request_url` output link to the PR. See [permissions and CI](docs/usage.md#publishing-mention-changes).
 
 ## Provider freedom
 
@@ -226,7 +233,8 @@ extracts the object from the final message.
 | `assignee_trigger`     | –                  | Assignee login that triggers the run                                                         |
 | `label_trigger`        | `pi`               | Label that triggers the run                                                                  |
 | `base_branch`          | repository default | Base for created branches                                                                    |
-| `branch_prefix`        | `pi/`              | Branch namespace for agent mode                                                              |
+| `branch_prefix` | `pi/` | Branch namespace for new mention branches |
+| `create_pull_request` | `false` | Open a PR for a pushed mention branch |
 | `branch_name_template` | –                  | `{{prefix}} {{entityType}} {{entityNumber}} {{timestamp}} {{sha}} {{label}} {{description}}` |
 
 ### Model and provider

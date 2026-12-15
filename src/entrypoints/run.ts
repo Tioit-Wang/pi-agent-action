@@ -32,6 +32,7 @@ import {
 } from "../github/context";
 import type { GitHubContext } from "../github/context";
 import { detectMode } from "../modes/detector";
+import { openMentionPullRequest } from "../github/operations/pull-request";
 import { prepareTagMode } from "../modes/tag";
 import { prepareAgentMode } from "../modes/agent";
 import { checkContainsTrigger } from "../github/validation/trigger";
@@ -174,6 +175,7 @@ async function run() {
   let claudeSuccess = false;
   // Final assistant text, posted in place of the placeholder comment body.
   let agentAnswer: string | undefined;
+  let pullRequestUrl: string | undefined;
   let prepareSuccess = true;
   let prepareError: string | undefined;
   // A cancelled job or the job timeout stops Pi early. Remember it so the comment
@@ -443,8 +445,11 @@ async function run() {
     // Tag mode sets claudeBranch only when it branched from the base instead of
     // checking out the PR's head, as for a closed or merged PR.
     const checkedOutPrHead = modeName !== "tag" || !claudeBranch;
+    // In automatic delivery mode a closed PR must remain read-only even
+    // when tag mode switched to a fresh branch off the default branch.
     const isUntrustedCheckout =
-      checkedOutPrHead && untrustedPrDisallowedTools.length > 0;
+      (checkedOutPrHead || context.inputs.createPullRequest === true) &&
+      hooksOff;
     let restoredToolConfig: string[] = [];
 
     // On PRs, .claude/ and .mcp.json in the checkout are attacker-controlled.
@@ -603,6 +608,26 @@ async function run() {
       core.setFailed(runError ?? "Pi did not finish the run");
     }
 
+    if (modeName === "tag" && isEntityContext(context) && baseBranch) {
+      try {
+        pullRequestUrl = await openMentionPullRequest(
+          octokit.rest,
+          context,
+          baseBranch,
+          claudeBranch,
+          claudeSuccess && !runCancelled && !hooksOff,
+        );
+        if (pullRequestUrl) core.setOutput("pull_request_url", pullRequestUrl);
+      } catch (error) {
+        claudeSuccess = false;
+        agentAnswer =
+          (agentAnswer ?? "") +
+          "\n\nPi could not open the pull request. Check the branch, base and Actions permissions in the job log.";
+        core.setOutput("conclusion", "failure");
+        throw error;
+      }
+    }
+
     // Set action-level outputs
     if (piResult.executionFile) {
       core.setOutput("execution_file", piResult.executionFile);
@@ -648,6 +673,7 @@ async function run() {
           octokit,
           claudeSuccess,
           agentAnswer,
+          pullRequestUrl,
           cancelled: runCancelled,
           usageFooter,
           outputFile: executionFile,

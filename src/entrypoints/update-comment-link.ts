@@ -23,6 +23,7 @@ export type UpdateCommentLinkParams = {
   commentId: number;
   githubToken: string;
   claudeBranch?: string;
+  pullRequestUrl?: string;
   baseBranch: string;
   triggerUsername?: string;
   context: ParsedGitHubContext;
@@ -127,21 +128,28 @@ export async function updateCommentLink(
   // produced a final answer, put it where the placeholder was.
   const currentBody = withAgentAnswer(comment.body ?? "", params.agentAnswer);
 
-  // Check if we need to add branch link for new branches
-  const { shouldDeleteBranch, branchLink } = await checkAndCommitOrDeleteBranch(
-    octokit,
-    owner,
-    repo,
-    claudeBranch,
-    baseBranch,
-    useCommitSigning,
-    restoredConfigPaths,
-  );
+  // Auto-publication only uses commits already pushed by a successful run.
+  // Never save leftover working-tree edits or delete a branch in this mode.
+  const { shouldDeleteBranch, branchLink } = context.inputs.createPullRequest
+    ? { shouldDeleteBranch: false, branchLink: "" }
+    : await checkAndCommitOrDeleteBranch(
+        octokit,
+        owner,
+        repo,
+        claudeBranch,
+        baseBranch,
+        useCommitSigning,
+        restoredConfigPaths,
+      );
 
   // Check if we need to add PR URL when we have a new branch
   let prLink = "";
   // If claudeBranch is set, it means we created a new branch (for issues or closed/merged PRs)
-  if (claudeBranch && !shouldDeleteBranch) {
+  if (
+    claudeBranch &&
+    !shouldDeleteBranch &&
+    !context.inputs.createPullRequest
+  ) {
     // Check if comment already contains a PR URL
     const serverUrlPattern = serverUrl.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
     const prUrlPattern = new RegExp(
@@ -226,6 +234,7 @@ export async function updateCommentLink(
 
   // Prepare input for updateCommentBody function
   const commentInput: CommentUpdateInput = {
+    pullRequestUrl: params.pullRequestUrl,
     currentBody,
     actionFailed,
     actionCancelled: cancelled,

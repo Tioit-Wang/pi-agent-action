@@ -90,6 +90,7 @@ type BaseContext = {
     baseBranch?: string;
     branchPrefix: string;
     branchNameTemplate?: string;
+    createPullRequest?: boolean;
     useStickyComment: boolean;
     classifyInlineComments: boolean;
     useCommitSigning: boolean;
@@ -159,6 +160,7 @@ export function parseGitHubContext(): GitHubContext {
       triggerPhrase: process.env.TRIGGER_PHRASE ?? "@claude",
       assigneeTrigger: process.env.ASSIGNEE_TRIGGER ?? "",
       labelTrigger: process.env.LABEL_TRIGGER ?? "",
+      createPullRequest: process.env.CREATE_PULL_REQUEST === "true",
       baseBranch: process.env.BASE_BRANCH,
       branchPrefix: process.env.BRANCH_PREFIX ?? "claude/",
       branchNameTemplate: process.env.BRANCH_NAME_TEMPLATE,

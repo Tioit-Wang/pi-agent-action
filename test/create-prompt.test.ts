@@ -144,6 +144,21 @@ describe("generatePrompt", () => {
     };
 
     const prompt = await generatePrompt(envVars, mockGitHubData, false, "tag");
+    expect(prompt).toContain("[Create a PR]");
+    const automatic = generatePrompt(
+      {
+        ...envVars,
+        githubContext: createMockContext({
+          inputs: { createPullRequest: true },
+        }),
+      },
+      mockGitHubData,
+      false,
+      "tag",
+    );
+    expect(automatic).toContain("The action opens the PR");
+    expect(automatic).toContain("Questions and reviews are read-only");
+    expect(automatic).not.toContain("[Create a PR]");
 
     expect(prompt).toContain("You are Pi, an AI assistant");
     expect(prompt).toContain("<event_type>GENERAL_COMMENT</event_type>");

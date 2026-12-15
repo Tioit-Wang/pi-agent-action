@@ -27,6 +27,10 @@ inputs:
     description: "Template for branch naming. Variables: {{prefix}}, {{entityType}}, {{entityNumber}}, {{timestamp}}, {{sha}}, {{label}}, {{description}}"
     required: false
     default: ""
+  create_pull_request:
+    description: "Open a pull request for changes pushed to a new mention branch. Open PRs keep their existing branch."
+    required: false
+    default: "false"
   allowed_bots:
     description: "Comma-separated list of allowed bot usernames, or '*' to allow all bots. WARNING: on public repos '*' lets external Apps invoke this action with prompts they control."
     required: false
@@ -218,6 +222,9 @@ outputs:
   branch_name:
     description: "The branch created for this execution"
     value: ${{ steps.run.outputs.branch_name }}
+  pull_request_url:
+    description: "Pull request opened or reused for the new mention branch"
+    value: ${{ steps.run.outputs.pull_request_url }}
   github_token:
     description: "The GitHub token used by the action"
     value: ${{ steps.run.outputs.github_token }}
@@ -278,6 +285,7 @@ runs:
         BASE_BRANCH: ${{ inputs.base_branch }}
         BRANCH_PREFIX: ${{ inputs.branch_prefix }}
         BRANCH_NAME_TEMPLATE: ${{ inputs.branch_name_template }}
+        CREATE_PULL_REQUEST: ${{ inputs.create_pull_request }}
         OVERRIDE_GITHUB_TOKEN: ${{ inputs.github_token }}
         DEFAULT_WORKFLOW_TOKEN: ${{ github.token }}
         ALLOWED_BOTS: ${{ inputs.allowed_bots }}

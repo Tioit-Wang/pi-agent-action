@@ -202,6 +202,23 @@ export async function getUntrustedPrDisallowedTools(
   if (disabled || !context.isPR) {
     return [];
   }
+  if (context.inputs.createPullRequest) {
+    // A trusted commenter can mention Pi on a fork or a PR from the default
+    // branch. Neither is a writable target for automatic delivery.
+    const { owner, repo, full_name } = context.repository;
+    const { data: pr } = await octokit.pulls.get({
+      owner,
+      repo,
+      pull_number: context.entityNumber,
+    });
+    if (
+      pr.head.repo?.full_name !== full_name ||
+      pr.head.ref === context.repository.default_branch ||
+      pr.state !== "open"
+    ) {
+      return UNTRUSTED_PR_DISALLOWED_TOOLS;
+    }
+  }
   if (await isPrAuthorTrusted(octokit, context)) {
     return [];
   }

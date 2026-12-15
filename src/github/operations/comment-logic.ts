@@ -19,6 +19,7 @@ export type CommentUpdateInput = {
   jobUrl: string;
   branchLink?: string;
   prLink?: string;
+  pullRequestUrl?: string;
   branchName?: string;
   triggerUsername?: string;
   errorDetails?: string;
@@ -191,7 +192,9 @@ export function updateCommentBody(input: CommentUpdateInput): string {
   // Add PR link (either from content or provided)
   const prUrl =
     prLinkFromContent || (prLink ? prLink.match(/\(([^)]+)\)/)?.[1] : "");
-  if (prUrl) {
+  if (input.pullRequestUrl) {
+    links += ` • [View PR](${input.pullRequestUrl})`;
+  } else if (prUrl) {
     links += ` • [Create PR ➔](${prUrl})`;
   }
 
